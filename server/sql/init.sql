@@ -79,6 +79,32 @@ CREATE TABLE IF NOT EXISTS sys_user (
   UNIQUE KEY uk_name (name)
 ) ENGINE=InnoDB COMMENT='系统用户';
 
+-- 分片上传会话表(大文件批量上传/秒传/断点续传)
+-- fingerprint: 文件大小 + 头/中/尾各 1MB 采样的 SHA-256, 秒传判断键
+-- uploadedChunks: 已接收分片索引的 JSON 数组, 如 [0,1,2,5]
+-- status: 1待上传 2上传中 3完成 4合并中 5失败 6已取消
+CREATE TABLE IF NOT EXISTS upload_session (
+  id              VARCHAR(64)  NOT NULL COMMENT 'uploadId, 前端生成UUID',
+  owner           VARCHAR(64)  NOT NULL COMMENT '上传人用户名',
+  fingerprint     VARCHAR(64)  NOT NULL COMMENT '采样指纹(秒传键)',
+  fullHash        VARCHAR(64)  COMMENT '全量SHA-256, Worker后台算完回填',
+  fileName        VARCHAR(255) NOT NULL COMMENT '原始文件名',
+  fileSize        BIGINT       NOT NULL COMMENT '文件总字节数',
+  mimeType        VARCHAR(100) COMMENT 'MIME类型',
+  chunkSize       INT          NOT NULL COMMENT '单片字节数',
+  totalChunks     INT          NOT NULL COMMENT '总分片数',
+  uploadedChunks  JSON         COMMENT '已接收分片索引数组',
+  status          TINYINT      NOT NULL DEFAULT 1 COMMENT '1待传 2上传中 3完成 4合并中 5失败 6取消',
+  paused          TINYINT      NOT NULL DEFAULT 0 COMMENT '1已暂停(状态仍为2)',
+  finalPath       VARCHAR(500) COMMENT '合并后视频URL',
+  cameraId        INT          COMMENT '生成的摄像头ID',
+  createdAt       DATETIME     DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updatedAt       DATETIME     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (id),
+  KEY idx_fp_owner (fingerprint, owner),
+  KEY idx_owner (owner)
+) ENGINE=InnoDB COMMENT='分片上传会话';
+
 -- =============================================================
 -- 初始化数据 (幂等)
 -- =============================================================
@@ -106,6 +132,7 @@ INSERT INTO role_button (app, buttonKey, role, label, enabled) VALUES
 ('admin',   'delete',      1, '删除摄像头',   1),
 ('admin',   'linkVideo',   1, '链接生成视频', 1),
 ('admin',   'uploadVideo', 1, '上传视频',     1),
+('admin',   'playVideo',   1, '播放视频',     1),
 ('cameras', 'viewVideo',   0, '查看视频',     1),
 ('cameras', 'linkVideo',   0, '链接视频',     0),
 ('cameras', 'uploadVideo', 0, '上传视频',     0),
@@ -114,5 +141,6 @@ INSERT INTO role_button (app, buttonKey, role, label, enabled) VALUES
 ('admin',   'edit',        0, '修改摄像头',   0),
 ('admin',   'delete',      0, '删除摄像头',   0),
 ('admin',   'linkVideo',   0, '链接生成视频', 0),
-('admin',   'uploadVideo', 0, '上传视频',     0)
+('admin',   'uploadVideo', 0, '上传视频',     0),
+('admin',   'playVideo',   0, '播放视频',     0)
 ON DUPLICATE KEY UPDATE label = VALUES(label);

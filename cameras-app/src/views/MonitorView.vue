@@ -506,7 +506,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 12px;
+  padding: 12px 0px;
   overflow: hidden;
 }
 

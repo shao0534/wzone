@@ -1,6 +1,7 @@
 // 摄像头接口
 // 字段: cameraName / id / videoUrl / imgUrl / address / addressNum / longitude / latitude / state / startTime / endTime
 const path = require('path');
+const fs = require('fs');
 const router = require('express').Router();
 const multer = require('multer');
 const pool = require('../config/db');
@@ -76,6 +77,30 @@ router.get('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// 播放视频地址(仅 admin.playVideo 权限开放的角色可获取)
+// 放在 /:id 之前, 避免被详情路由吞掉; 前端点击「播放视频」时走此接口做服务端二次校验
+router.get('/:id/video-url', requirePerm('admin', 'playVideo'), async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT id, cameraName, videoUrl FROM camera WHERE id = ?', [req.params.id]);
+    if (!rows.length) return fail(res, '摄像头不存在', 404);
+    if (!rows[0].videoUrl) return fail(res, '该摄像头暂无视频地址', 404);
+    const videoUrl = rows[0].videoUrl;
+    // 本地上传的视频(/uploads/videos/...)要校验物理文件仍存在, 否则给出明确错误而不是让 video 静默加载失败
+    if (videoUrl.startsWith('/uploads/')) {
+      const rel = videoUrl.replace(/^\/uploads\//, '');
+      if (rel.startsWith('/') || rel.includes('..')) return fail(res, '视频地址不合法', 400);
+      if (!fs.existsSync(path.join(__dirname, '../../../uploads', rel))) {
+        return fail(res, '视频文件已丢失或已被删除, 请重新上传视频', 404);
+      }
+    }
+    success(res, {
+      id: rows[0].id,
+      cameraName: rows[0].cameraName,
+      videoUrl,
+    });
+  } catch (e) { next(e); }
+});
+
 // 摄像头详情
 router.get('/:id', async (req, res, next) => {
   try {
@@ -124,13 +149,54 @@ router.put('/:id', requirePerm('admin', 'edit'), async (req, res, next) => {
 });
 
 // 删除摄像头(仅 admin.delete 权限开放的角色)
+// 视频清理策略: 删除记录后, 仅当该视频没有任何其它摄像头引用时才删除物理文件;
+// 预置的 sim/cache 示例视频不参与自动删除, 避免误删系统演示素材。
 router.delete('/:id', requirePerm('admin', 'delete'), async (req, res, next) => {
+  let conn;
   try {
-    const [r] = await pool.query('DELETE FROM camera WHERE id = ?', [req.params.id]);
-    if (!r.affectedRows) return fail(res, '摄像头不存在', 404);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [found] = await conn.query('SELECT videoUrl FROM camera WHERE id = ? FOR UPDATE', [req.params.id]);
+    if (!found.length) {
+      await conn.rollback();
+      return fail(res, '摄像头不存在', 404);
+    }
+    const videoUrl = found[0].videoUrl;
+    await conn.query('DELETE FROM camera WHERE id = ?', [req.params.id]);
+
+    // 判断是否为可自动清理的上传视频: /uploads/videos/ 下的文件, 排除 sim/cache 子目录
+    let removableFile = null;
+    if (videoUrl && /^\/uploads\/videos\/[^/]+$/.test(videoUrl) && !/^\/uploads\/videos\/(sim|cache)\//.test(videoUrl)) {
+      const [refs] = await conn.query('SELECT COUNT(*) AS n FROM camera WHERE videoUrl = ?', [videoUrl]);
+      if (!Number(refs[0].n)) {
+        removableFile = path.join(__dirname, '../../../uploads', videoUrl.replace(/^\/uploads\//, ''));
+        // 同步清理指向该视频的上传会话, 避免秒传死链和 cameraId 悬挂
+        await conn.query(
+          'UPDATE upload_session SET status = 5, finalPath = NULL, cameraId = NULL, updatedAt = NOW() WHERE finalPath = ?',
+          [videoUrl]
+        );
+      }
+    }
+    await conn.commit();
+
+    // 文件删除放在事务外: DB 已提交, 即使 fs 失败也只留孤儿文件, 不影响数据一致性
+    let fileDeleted = false;
+    if (removableFile) {
+      try {
+        fs.rmSync(removableFile, { force: true });
+        fileDeleted = !fs.existsSync(removableFile);
+      } catch (e) {
+        console.warn('[camera] 视频文件删除失败:', e.message);
+      }
+    }
     cameraSync.markStructure();
-    success(res, null, '删除成功');
-  } catch (e) { next(e); }
+    return success(res, { videoDeleted: fileDeleted }, fileDeleted ? '删除成功, 已清理关联视频' : '删除成功');
+  } catch (e) {
+    if (conn) { try { await conn.rollback(); } catch {} }
+    next(e);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 // 链接摄像头生成视频: 为指定摄像头设置视频流地址(仅 admin.linkVideo 权限开放的角色)

@@ -9,5 +9,6 @@ router.use('/stream', require('./stream'));
 router.use('/role', require('./role'));
 router.use('/application', require('./application'));
 router.use('/notification', require('./notification'));
+router.use('/upload', require('./upload'));
 
 module.exports = router;

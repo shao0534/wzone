@@ -14,6 +14,9 @@ importers:
       element-ui:
         specifier: ^2.15.14
         version: 2.15.14(vue@2.7.16)
+      hash-wasm:
+        specifier: ^4.13.0
+        version: 4.13.0
       vue:
         specifier: ^2.7.16
         version: 2.7.16
@@ -1627,6 +1630,9 @@ packages:
 
   hash-sum@1.0.2:
     resolution: {integrity: sha512-fUs4B4L+mlt8/XAtSOGMUO1TXmAelItBPtJG7CyHJfYTdDjwisntGO2JQz7oUsatOY9o68+57eziUVNw/mRHmA==}
+
+  hash-wasm@4.13.0:
+    resolution: {integrity: sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==}
 
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
@@ -4427,6 +4433,8 @@ snapshots:
       has-symbols: 1.1.0
 
   hash-sum@1.0.2: {}
+
+  hash-wasm@4.13.0: {}
 
   hasown@2.0.4:
     dependencies:

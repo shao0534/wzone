@@ -27,7 +27,7 @@ export default {
 .admin-body {
   flex: 1;
   min-height: 0;
-  padding: 16px;
+  padding: 0px;
   overflow: auto;
 }
 </style>

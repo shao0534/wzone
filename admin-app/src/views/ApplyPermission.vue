@@ -16,6 +16,7 @@
             <el-option label="删除摄像头" value="delete" />
             <el-option label="链接生成视频" value="linkVideo" />
             <el-option label="上传视频" value="uploadVideo" />
+            <el-option label="播放视频" value="playVideo" />
           </el-select>
         </el-form-item>
         <el-form-item label="申请动作">
@@ -42,7 +43,7 @@ import { toast } from '../utils/toast';
 
 const LABELS = {
   add: '新增摄像头', edit: '修改摄像头', delete: '删除摄像头',
-  linkVideo: '链接生成视频', uploadVideo: '上传视频',
+  linkVideo: '链接生成视频', uploadVideo: '上传视频', playVideo: '播放视频',
 };
 
 export default {

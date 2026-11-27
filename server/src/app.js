@@ -1,4 +1,6 @@
 // 后端服务入口
+// 最先加载本地 .env(不覆盖已有环境变量), 之后所有模块才读 process.env
+require('./config/loadEnv');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -7,8 +9,10 @@ const routes = require('./routes');
 const cameraSync = require('./services/cameraSync');
 const mediaLibrary = require('./services/mediaLibrary');
 const authService = require('./services/authService');
+const uploadSocket = require('./services/uploadSocket');
+const { ensureRoleButtons } = require('./services/roleSeed');
 
-// 确保上传目录存在
+// 确保上传目录存在(.tmp 为分片暂存, 由 upload 路由创建)
 fs.mkdirSync(path.join(__dirname, '../../uploads/videos'), { recursive: true });
 fs.mkdirSync(path.join(__dirname, '../../uploads/images'), { recursive: true });
 
@@ -38,12 +42,13 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 9000;
-app.listen(PORT, () => {
+const httpServer = app.listen(PORT, () => {
   console.log(`[wzone-server] 服务已启动: http://localhost:${PORT}`);
   // 幂等确保两个初始用户存在; 数据库暂不可用时仅告警, 不阻塞服务
   authService.ensureSeedUsers()
-    .then(() => console.log('[auth] 初始用户就绪'))
-    .catch((e) => console.warn('[auth] 初始用户检查失败:', e.message));
+    .then(() => ensureRoleButtons())
+    .then(() => console.log('[auth] 初始用户与按钮权限就绪'))
+    .catch((e) => console.warn('[auth] 初始用户/按钮权限检查失败:', e.message));
   // 后台定时任务: 每 30s 随机切换 100 台摄像头状态(可通过环境变量覆盖)
   cameraSync.startAutoFlip(
     Number(process.env.CAMERA_FLIP_INTERVAL) || cameraSync.DEFAULT_FLIP_INTERVAL,
@@ -56,3 +61,6 @@ app.listen(PORT, () => {
     .then(() => console.log('[media] 模拟流预热完成'))
     .catch((e) => console.warn('[media] 预热失败:', e.message));
 });
+
+// 分片上传状态通道: 挂载 WebSocket 到同一 HTTP 服务(路径 /api/upload/ws)
+uploadSocket.attach(httpServer);
