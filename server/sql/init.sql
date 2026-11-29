@@ -105,6 +105,50 @@ CREATE TABLE IF NOT EXISTS upload_session (
   KEY idx_owner (owner)
 ) ENGINE=InnoDB COMMENT='分片上传会话';
 
+-- 知识库文档表(source 唯一, 便于种子脚本按来源幂等更新)
+-- visible_role: 0普通用户 1管理员 2所有角色
+CREATE TABLE IF NOT EXISTS kb_document (
+  id           INT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
+  title        VARCHAR(255) NOT NULL COMMENT '标题',
+  category     VARCHAR(100) DEFAULT '通用' COMMENT '分类',
+  source       VARCHAR(500) NOT NULL COMMENT '来源文件或生成标识',
+  content_md   MEDIUMTEXT   NOT NULL COMMENT 'Markdown 正文',
+  version      INT DEFAULT 1 COMMENT '版本号',
+  visible_role TINYINT      NOT NULL DEFAULT 2 COMMENT '0普通用户 1管理员 2所有角色',
+  owner        VARCHAR(64)  DEFAULT '' COMMENT '最后编辑人',
+  createdAt    DATETIME     DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updatedAt    DATETIME     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  UNIQUE KEY uk_source (source),
+  KEY idx_category (category)
+) ENGINE=InnoDB COMMENT='知识库文档';
+
+-- 知识库分块索引表(按 Markdown 标题切块; embedding 列预留给后续向量检索)
+CREATE TABLE IF NOT EXISTS kb_chunk (
+  id           INT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
+  document_id  INT          NOT NULL COMMENT '文档ID',
+  doc_title    VARCHAR(255) NOT NULL COMMENT '文档标题(冗余便于引用展示)',
+  source       VARCHAR(500) NOT NULL COMMENT '来源文件',
+  section_path VARCHAR(500) DEFAULT '' COMMENT '章节路径, 用于引用锚点',
+  chunk_index  INT          NOT NULL COMMENT '块序号',
+  content      TEXT         NOT NULL COMMENT '块正文',
+  token_count  INT          DEFAULT 0 COMMENT '估算token数',
+  embedding    JSON         COMMENT '预留: 后续接入向量检索',
+  createdAt    DATETIME     DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  KEY idx_doc (document_id),
+  KEY idx_doc_idx (document_id, chunk_index)
+) ENGINE=InnoDB COMMENT='知识库分块索引';
+
+-- 问答历史表(citations 为引用块 JSON 数组)
+CREATE TABLE IF NOT EXISTS qa_message (
+  id         INT PRIMARY KEY AUTO_INCREMENT COMMENT '主键',
+  user       VARCHAR(64)  NOT NULL COMMENT '提问人',
+  question   TEXT         NOT NULL COMMENT '问题',
+  answer     MEDIUMTEXT   COMMENT '回答(Markdown)',
+  citations  JSON         COMMENT '引用来源数组',
+  createdAt  DATETIME     DEFAULT CURRENT_TIMESTAMP COMMENT '提问时间',
+  KEY idx_user (user)
+) ENGINE=InnoDB COMMENT='知识库问答历史';
+
 -- =============================================================
 -- 初始化数据 (幂等)
 -- =============================================================
@@ -133,6 +177,7 @@ INSERT INTO role_button (app, buttonKey, role, label, enabled) VALUES
 ('admin',   'linkVideo',   1, '链接生成视频', 1),
 ('admin',   'uploadVideo', 1, '上传视频',     1),
 ('admin',   'playVideo',   1, '播放视频',     1),
+('kb',      'kbManage',    1, '管理知识库',   1),
 ('cameras', 'viewVideo',   0, '查看视频',     1),
 ('cameras', 'linkVideo',   0, '链接视频',     0),
 ('cameras', 'uploadVideo', 0, '上传视频',     0),
@@ -142,5 +187,6 @@ INSERT INTO role_button (app, buttonKey, role, label, enabled) VALUES
 ('admin',   'delete',      0, '删除摄像头',   0),
 ('admin',   'linkVideo',   0, '链接生成视频', 0),
 ('admin',   'uploadVideo', 0, '上传视频',     0),
-('admin',   'playVideo',   0, '播放视频',     0)
+('admin',   'playVideo',   0, '播放视频',     0),
+('kb',      'kbManage',    0, '管理知识库',   0)
 ON DUPLICATE KEY UPDATE label = VALUES(label);

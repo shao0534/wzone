@@ -5,16 +5,18 @@ import Projects from './pages/Projects';
 import Tools from './pages/Tools';
 import Login from './pages/Login';
 import NotFound from './pages/NotFound';
+import Agent from './pages/Agent';
 import { useAuthStore } from './store/authStore';
 import { logoutApi } from './api/auth';
 import { useNotification } from './api/notification';
 import MessageBell from './components/MessageBell';
 
-// 顶部导航菜单: 我的博客 / 我的项目 / 我的工具
+// 顶部导航菜单: 我的博客 / 我的项目 / 我的工具 / 我的智能体
 const MENUS = [
   { to: '/blog', label: '我的博客' },
   { to: '/projects', label: '我的项目' },
   { to: '/tools', label: '我的工具' },
+  { to: '/agent', label: '我的智能体' },
 ];
 
 export default function App() {
@@ -82,6 +84,7 @@ export default function App() {
           <Route path="/blog/*" element={<Blog />} />
           <Route path="/projects/*" element={<Projects />} />
           <Route path="/tools/*" element={<Tools />} />
+          <Route path="/agent/*" element={<Agent />} />
           {/* 兜底路由: 其余路径一律渲染 404 页(必须放在最后) */}
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -10,5 +10,6 @@ router.use('/role', require('./role'));
 router.use('/application', require('./application'));
 router.use('/notification', require('./notification'));
 router.use('/upload', require('./upload'));
+router.use('/kb', require('./kb'));
 
 module.exports = router;

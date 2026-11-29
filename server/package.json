@@ -8,6 +8,8 @@
     "dev": "nodemon src/app.js",
     "start": "node src/app.js",
     "init-db": "node src/scripts/init-db.js",
+    "seed-kb": "node src/scripts/seed-kb.js",
+    "sync-blog": "node src/scripts/sync-blog.js",
     "seed-cameras": "node src/scripts/seed-cameras.js",
     "seed-adjacent": "node src/scripts/seed-adjacent-cameras.js",
     "gen-samples": "node src/scripts/gen-sample-videos.js",
@@ -17,9 +19,12 @@
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "cors": "^2.8.5",
     "express": "^4.19.2",
+    "mammoth": "^1.13.0",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.11.0",
-    "ws": "^8.23.0"
+    "pdf-parse": "^1.1.4",
+    "ws": "^8.23.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"

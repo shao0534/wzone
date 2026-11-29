@@ -11,6 +11,7 @@ const mediaLibrary = require('./services/mediaLibrary');
 const authService = require('./services/authService');
 const uploadSocket = require('./services/uploadSocket');
 const { ensureRoleButtons } = require('./services/roleSeed');
+const { ensureKbTables } = require('./services/kbSeed');
 
 // 确保上传目录存在(.tmp 为分片暂存, 由 upload 路由创建)
 fs.mkdirSync(path.join(__dirname, '../../uploads/videos'), { recursive: true });
@@ -47,7 +48,8 @@ const httpServer = app.listen(PORT, () => {
   // 幂等确保两个初始用户存在; 数据库暂不可用时仅告警, 不阻塞服务
   authService.ensureSeedUsers()
     .then(() => ensureRoleButtons())
-    .then(() => console.log('[auth] 初始用户与按钮权限就绪'))
+    .then(() => ensureKbTables())
+    .then(() => console.log('[auth] 初始用户、按钮权限与知识库表就绪'))
     .catch((e) => console.warn('[auth] 初始用户/按钮权限检查失败:', e.message));
   // 后台定时任务: 每 30s 随机切换 100 台摄像头状态(可通过环境变量覆盖)
   cameraSync.startAutoFlip(

@@ -3,6 +3,7 @@ const router = require('express').Router();
 const pool = require('../config/db');
 const { success, fail } = require('../utils/response');
 const requireAdmin = require('../middleware/requireAdmin');
+const kbSync = require('../services/kbSync');
 
 const MAX_TITLE_LEN = 255;
 const MAX_CONTEXT_BYTES = 4 * 1024 * 1024; // 与 MEDIUMTEXT(16MB) 留足余量
@@ -16,6 +17,13 @@ function parseBody(body) {
   if (!context.trim()) return { error: '内容不能为空' };
   if (Buffer.byteLength(context, 'utf8') > MAX_CONTEXT_BYTES) return { error: '内容过大，请控制在 4MB 以内' };
   return { title, context };
+}
+
+// 知识库同步失败不能影响博客本身的增删改, 只记录告警
+function syncKb(task, label) {
+  Promise.resolve()
+    .then(task)
+    .catch((e) => console.warn(`[kb-sync] ${label}失败:`, e.message));
 }
 
 // ---------- 读取: 所有登录用户(含普通用户)都可查看 ----------
@@ -50,6 +58,7 @@ router.post('/', requireAdmin, async (req, res, next) => {
     );
     const [rows] = await pool.query('SELECT * FROM blog WHERE id = ?', [r.insertId]);
     success(res, rows[0], '新增成功');
+    syncKb(() => kbSync.syncOne(r.insertId), '新增博客同步');
   } catch (e) { next(e); }
 });
 
@@ -63,6 +72,7 @@ router.put('/:id', requireAdmin, async (req, res, next) => {
     await pool.query('UPDATE blog SET title = ?, context = ? WHERE id = ?', [parsed.title, parsed.context, req.params.id]);
     const [rows] = await pool.query('SELECT * FROM blog WHERE id = ?', [req.params.id]);
     success(res, rows[0], '修改成功');
+    syncKb(() => kbSync.syncOne(req.params.id), '修改博客同步');
   } catch (e) { next(e); }
 });
 
@@ -73,6 +83,7 @@ router.delete('/:id', requireAdmin, async (req, res, next) => {
     if (!exists.length) return fail(res, '博客不存在', 404);
     await pool.query('DELETE FROM blog WHERE id = ?', [req.params.id]);
     success(res, null, '删除成功');
+    syncKb(() => kbSync.removeOne(req.params.id), '删除博客同步');
   } catch (e) { next(e); }
 });
 

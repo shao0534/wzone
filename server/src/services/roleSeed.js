@@ -13,6 +13,7 @@ const ROLE_BUTTONS = [
   ['admin', 'linkVideo', '链接生成视频'],
   ['admin', 'uploadVideo', '上传视频'],
   ['admin', 'playVideo', '播放视频'],
+  ['kb', 'kbManage', '管理知识库'],
 ];
 
 // 新增按钮的默认策略: 管理员开启, 普通用户禁用; 已有配置保持原值。

@@ -66,6 +66,17 @@ export function extractTitle(source: string, fallback: string): string {
   return (matched ? matched[1] : fallback).trim().slice(0, 255);
 }
 
+/** 清理章节/标题里的 HTML 锚点与 Markdown 转义, 用于引用展示和跳转匹配 */
+export function cleanSection(value: string): string {
+  return String(value || '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/^\s*[#>\s]+/, '')
+    .trim();
+}
+
 /** 时间展示: 直接取数据库时间字符串, 避免 UTC/本地时区换算导致偏移 */
 export function formatDateTime(value: string): string {
   const matched = String(value || '').match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
