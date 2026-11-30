@@ -1,35 +1,216 @@
-.park-placeholder {
+.park-page {
   height: 100%;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  color: #1f2d3d;
 
-  .park-card {
-    max-width: 720px;
-    padding: 48px 56px;
-    border: 1px solid #e8e8e8;
-    border-radius: 12px;
+  // ---- 顶部阶段路线 ----
+  .park-stagebar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    padding: 14px 20px;
     background: #fff;
-    text-align: center;
+    border: 1px solid #e8edf3;
+    border-radius: 10px;
 
-    h2 { margin: 0 0 12px; font-size: 24px; font-weight: 500; color: #1f1f1f; }
-    .park-subtitle { margin: 0 0 28px; font-size: 14px; color: #666; }
-
-    .park-steps {
+    .park-stagebar-title {
       display: flex;
-      justify-content: center;
+      align-items: center;
       gap: 12px;
-      flex-wrap: wrap;
 
-      span {
-        padding: 8px 14px;
-        border-radius: 16px;
-        background: #f0f5ff;
-        color: #1677ff;
-        font-size: 13px;
+      .park-stagebar-logo {
+        width: 40px; height: 40px;
+        display: grid; place-items: center;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #1677ff, #36cfc9);
+        color: #fff; font-size: 22px;
+      }
+      strong { display: block; font-size: 16px; }
+      small { display: block; margin-top: 2px; font-size: 12px; color: #8a94a6; }
+    }
+
+    .park-stages { display: flex; align-items: center; flex: 1; }
+    .park-stage {
+      display: flex; align-items: center;
+      .park-stage-dot {
+        width: 24px; height: 24px; border-radius: 50%;
+        display: grid; place-items: center;
+        background: #eef1f5; color: #9aa4b2; font-size: 12px; font-weight: 600;
+      }
+      .park-stage-label { margin-left: 8px; font-size: 13px; color: #9aa4b2; }
+      .park-stage-line { width: 56px; height: 2px; margin: 0 12px; background: #e8edf3; }
+      &.done {
+        .park-stage-dot { background: #1677ff; color: #fff; }
+        .park-stage-label { color: #1f2d3d; font-weight: 600; }
+        .park-stage-line { background: #1677ff; }
       }
     }
 
-    .park-note { margin: 28px 0 0; font-size: 13px; color: #999; }
+    .park-stat { display: flex; gap: 16px; font-size: 12px; color: #8a94a6; white-space: nowrap; }
+    .park-stat b { color: #1f2d3d; font-size: 14px; margin-right: 3px; }
   }
+
+  // ---- 三栏主体 ----
+  .park-main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr) 290px;
+    gap: 12px;
+  }
+
+  .park-sidebar, .park-inspector {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .park-panel {
+    background: #fff;
+    border: 1px solid #e8edf3;
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+
+    h4 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1f2d3d;
+      padding-left: 9px;
+      border-left: 3px solid #1677ff;
+    }
+  }
+  .park-panel-grow { flex: 1; min-height: 0; }
+
+  .park-view-btns { display: flex; gap: 6px; margin-bottom: 14px; }
+  .park-view-btns button {
+    flex: 1; padding: 7px 0; font-size: 12px; cursor: pointer;
+    border: 1px solid #d9e1ec; background: #f7f9fc; color: #5a6675; border-radius: 6px;
+    &:hover { border-color: #1677ff; color: #1677ff; }
+    &.active { background: #1677ff; border-color: #1677ff; color: #fff; }
+  }
+
+  .park-layers { display: flex; flex-direction: column; gap: 9px; }
+  .park-layer { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5a6675; cursor: pointer; }
+  .park-layer input { accent-color: #1677ff; cursor: pointer; }
+
+  .park-filter { margin-bottom: 10px; }
+  .park-filter select {
+    width: 100%; padding: 6px 8px; font-size: 12px;
+    border: 1px solid #d9e1ec; border-radius: 6px; background: #fff; color: #5a6675;
+  }
+
+  .park-building-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .park-building-item {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 6px;
+    background: #f7f9fc; cursor: pointer; text-align: left;
+    &:hover { background: #eef4ff; }
+    &.active { background: #e6f0ff; border-color: #1677ff; }
+    .park-building-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .park-building-name { flex: 1; font-size: 12px; color: #1f2d3d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .park-building-code { font-size: 11px; color: #9aa4b2; }
+  }
+
+  // ---- 三维视图 ----
+  .park-viewport {
+    position: relative;
+    min-height: 0;
+    border: 1px solid #e8edf3;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #eaf1f8;
+
+    .park-canvas { width: 100%; height: 100%; min-height: 0; }
+    .park-error {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      padding: 16px 24px; background: #fff2f0; border: 1px solid #ffccc7;
+      border-radius: 8px; color: #cf1322; font-size: 13px;
+    }
+    .park-hint {
+      position: absolute; left: 14px; bottom: 14px;
+      padding: 6px 12px; border-radius: 16px;
+      background: rgba(25, 44, 70, 0.65); color: #fff; font-size: 12px;
+      pointer-events: none;
+    }
+    .park-compass {
+      position: absolute; right: 16px; top: 16px;
+      width: 38px; height: 38px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: rgba(255,255,255,0.88); border: 1px solid #d9e1ec;
+      color: #cf1322; font-size: 12px; font-weight: 600;
+      pointer-events: none;
+    }
+  }
+
+  // ---- 建筑详情 ----
+  .park-info { flex-shrink: 0; }
+  .park-info-body { display: flex; flex-direction: column; gap: 12px; }
+  .park-info-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .park-info-head strong { font-size: 14px; }
+  .park-info-badge { padding: 2px 8px; border-radius: 10px; color: #fff; font-size: 11px; }
+  .park-status { margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .park-status.normal { background: #f6ffed; color: #52c41a; }
+  .park-status.warning { background: #fffbe6; color: #faad14; }
+  .park-status.offline { background: #f5f5f5; color: #8c8c8c; }
+  .park-info-desc { margin: 0; font-size: 12px; color: #8a94a6; line-height: 1.6; }
+  .park-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+  .park-info-grid div { background: #f7f9fc; border-radius: 6px; padding: 8px; }
+  .park-info-grid dt { font-size: 11px; color: #9aa4b2; }
+  .park-info-grid dd { margin: 3px 0 0; font-size: 13px; font-weight: 600; color: #1f2d3d; }
+  .park-enter-btn {
+    width: 100%; margin-top: 12px; padding: 10px; border: none; border-radius: 7px;
+    background: linear-gradient(90deg, #1668dc, #3c8cff); color: #fff;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(22, 104, 220, 0.25);
+    &:hover { background: linear-gradient(90deg, #0f5bc4, #2f7fec); }
+  }
+  .park-info-empty { padding: 20px 8px; text-align: center; font-size: 12px; color: #a0aab8; }
+
+  // ---- GIS 面板 ----
+  .park-gis {
+    position: relative; // 作为 GIS 降级提示的定位父级, 避免浮层铺满全屏
+    flex: 1;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #e8edf3;
+    border-radius: 10px;
+    overflow: hidden;
+
+    .park-gis-head {
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid #eef1f5;
+    }
+    .park-gis-title { font-size: 13px; font-weight: 600; color: #1f2d3d; }
+    .park-gis-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #f5f5f5; color: #8c8c8c; }
+    .park-gis-badge.ok { background: #f6ffed; color: #52c41a; }
+    .park-gis-canvas { flex: 1; min-height: 0; background: #eef2f6; }
+    .park-gis-fallback {
+      position: absolute; inset: 36px 0 0;
+      margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; padding: 16px; text-align: center;
+      background: rgba(247,249,252,0.92);
+      .park-gis-fallback-icon { font-size: 30px; color: #c8d2de; }
+      p { margin: 0; font-size: 13px; color: #5a6675; }
+      small { font-size: 11px; color: #9aa4b2; line-height: 1.5; }
+    }
+  }
+}
+
+@media (max-width: 1280px) {
+  .park-page .park-main { grid-template-columns: 190px minmax(0, 1fr) 250px; }
+  .park-page .park-stagebar { gap: 16px; }
+  .park-page .park-stat { display: none; }
 }

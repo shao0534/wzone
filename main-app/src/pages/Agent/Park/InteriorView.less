@@ -1,0 +1,368 @@
+.interior-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #eef2f7;
+  overflow: hidden;
+
+  .interior-topbar {
+    flex: 0 0 58px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 18px;
+    background: linear-gradient(90deg, #102a46 0%, #173c62 100%);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(15, 40, 70, 0.18);
+
+    .interior-back {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      &:hover { background: rgba(255, 255, 255, 0.22); }
+    }
+
+    .interior-crumb {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      strong { font-size: 15px; }
+      .interior-sep { opacity: 0.45; }
+      .interior-current { color: #8ec5ff; font-weight: 600; }
+      .interior-badge {
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 10px;
+        color: #fff;
+        flex-shrink: 0;
+      }
+    }
+
+    .interior-controls {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+      button {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #e8f1fb;
+        border-radius: 6px;
+        padding: 7px 11px;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+        &:hover { background: rgba(255, 255, 255, 0.2); }
+        &.active { background: #1668dc; border-color: #3c8cff; color: #fff; }
+      }
+    }
+  }
+
+  .interior-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .interior-side,
+  .interior-inspector {
+    width: 256px;
+    flex: 0 0 256px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .interior-inspector { width: 292px; flex-basis: 292px; }
+
+  .interior-panel {
+    background: #fff;
+    border: 1px solid #dfe7f0;
+    border-radius: 9px;
+    padding: 12px;
+    box-shadow: 0 2px 8px rgba(30, 60, 90, 0.04);
+    flex-shrink: 0;
+
+    h4 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: #1f3a5f;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      small { font-size: 11px; color: #93a3b8; font-weight: 400; }
+    }
+  }
+
+  .interior-panel-grow {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  // 楼层按钮
+  .interior-floors {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    button {
+      border: 1px solid #d8e2ee;
+      background: #f7fafd;
+      color: #4a6079;
+      border-radius: 5px;
+      padding: 6px 0;
+      font-size: 11px;
+      cursor: pointer;
+      &:hover { border-color: #7ea9e8; }
+      &.active { background: #1668dc; border-color: #1668dc; color: #fff; font-weight: 600; }
+    }
+  }
+
+  // 楼层平面 SVG
+  .interior-plan {
+    width: 100%;
+    height: 140px;
+    background: #f4f8fc;
+    border: 1px solid #e3ebf4;
+    border-radius: 6px;
+    .interior-plan-room { cursor: pointer; &:hover rect { stroke: #1668dc; stroke-width: 0.8; } }
+  }
+
+  // 房间列表
+  .interior-room-list {
+    overflow-y: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .interior-room-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: #f8fafc;
+    cursor: pointer;
+    text-align: left;
+    font-size: 12px;
+    color: #334e6b;
+    &:hover { background: #eef5ff; }
+    &.active { background: #e8f1ff; border-color: #9dc0f5; color: #0f4fa8; font-weight: 600; }
+    .interior-room-no {
+      font-size: 10px;
+      color: #7b90a8;
+      background: #e8eef5;
+      border-radius: 4px;
+      padding: 2px 5px;
+      flex-shrink: 0;
+    }
+    .interior-room-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .interior-room-area { font-size: 10px; color: #93a3b8; flex-shrink: 0; }
+  }
+
+  // 三维视口
+  .interior-viewport {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    border-radius: 9px;
+    overflow: hidden;
+    border: 1px solid #dfe7f0;
+    box-shadow: 0 2px 10px rgba(30, 60, 90, 0.06);
+    background: #e9eef4;
+  }
+
+  .interior-canvas { position: absolute; inset: 0; }
+
+  .interior-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #c0392b;
+    background: rgba(255, 255, 255, 0.9);
+    font-size: 14px;
+  }
+
+  .interior-room-tag {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    background: rgba(14, 38, 64, 0.78);
+    color: #fff;
+    padding: 9px 14px;
+    border-radius: 8px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    span { font-size: 15px; font-weight: 600; }
+    small { font-size: 11px; color: #bcd5ef; }
+  }
+
+  .interior-hint {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(14, 38, 64, 0.68);
+    color: #e6f0fa;
+    font-size: 11px;
+    padding: 6px 14px;
+    border-radius: 16px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .interior-progress {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    background: rgba(255, 255, 255, 0.88);
+    color: #33516f;
+    font-size: 11px;
+    padding: 6px 12px;
+    border-radius: 14px;
+    pointer-events: none;
+  }
+
+  // 房间概览 / 统计
+  .interior-summary,
+  .interior-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    div {
+      background: #f6f9fc;
+      border: 1px solid #e7eef6;
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      span { font-size: 10px; color: #8397ae; }
+      b { font-size: 14px; color: #22405f; }
+      b.accent { color: #1668dc; }
+      b.ok { color: #1a9c62; }
+      b.warn { color: #e08600; }
+      b.off { color: #9aa8b8; }
+    }
+  }
+
+  .interior-pick {
+    border-color: #a8c8f5;
+    background: #f9fcff;
+    .interior-close {
+      border: none;
+      background: transparent;
+      color: #94a6bb;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 2px;
+      &:hover { color: #1668dc; }
+    }
+  }
+
+  .interior-device-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    margin-bottom: 10px;
+    .interior-device-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    strong { flex: 1; }
+    .interior-status {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 9px;
+      background: #e8f7ef;
+      color: #1a9c62;
+      &.warning { background: #fff3e0; color: #d97706; }
+      &.offline { background: #eef1f4; color: #8a98a8; }
+    }
+  }
+
+  .interior-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    div {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #5a718d;
+      border-bottom: 1px dashed #e7eef6;
+      padding-bottom: 4px;
+      b { color: #1d3b5c; }
+    }
+  }
+
+  .interior-updated { display: block; margin-top: 8px; font-size: 10px; color: #9aacbf; text-align: right; }
+
+  .interior-furniture {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11px;
+    color: #5a718d;
+    strong { font-size: 13px; color: #1d3b5c; }
+  }
+
+  .interior-alert-title { margin-top: 14px !important; }
+
+  .interior-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .interior-empty-alert {
+    font-size: 11px;
+    color: #1a9c62;
+    background: #eef9f3;
+    border-radius: 5px;
+    padding: 9px;
+    text-align: center;
+  }
+
+  .interior-alert-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    border: 1px solid #ffe0b8;
+    background: #fff9f1;
+    border-radius: 5px;
+    padding: 6px 8px;
+    cursor: pointer;
+    text-align: left;
+    font-size: 10px;
+    color: #a35a00;
+    &:hover { background: #fff1de; }
+    &.offline { border-color: #dde4ec; background: #f5f7fa; color: #6f7f90; }
+    .interior-alert-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { color: #9dabbb; }
+  }
+}

@@ -1,40 +1,46 @@
 # 树屋网站 (wzone)
 
-基于 **Qiankun 微前端**整合的个人门户网站，包含三个主菜单：**我的博客**、**我的项目**、**我的工具**。
+基于 **Qiankun 微前端**整合的个人门户网站，包含四个主菜单：**我的博客**、**我的项目**、**我的工具**、**我的智能体**（树屋知识库 + 智慧园区）。
 
 ## 一、总体架构
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    主应用 (main-app)                          │
-│   Vite + React19 + React Router v7 + TanStack Query          │
-│   + Zustand + TS + Less                                      │
-│                                                              │
-│   ┌─────────┐  ┌──────────────┐  ┌─────────┐                │
-│   │ 我的博客 │  │   我的项目     │  │ 我的工具 │                │
-│   └─────────┘  └──────┬───────┘  └─────────┘                │
-│                       │ Qiankun (loadMicroApp)               │
-│            ┌──────────┼──────────────┬───────────┐           │
-│            ▼          ▼              ▼           │           │
-│      ┌──────────┐ ┌──────────┐ ┌───────────┐    │           │
-│      │ 摄像头监控 │ │ 管理后端  │ │  角色菜单  │    │           │
-│      │ (cameras) │ │ (admin)  │ │  (React)  │◄───┘           │
-│      └──────────┘ └──────────┘ └───────────┘                │
-└──────────────────────────┬──────────────────────────────────┘
-                           │ HTTP (REST)
-                    ┌──────▼──────┐
-                    │ 后端 server  │
-                    │ Node + MySQL │
-                    └─────────────┘
+┌───────────────────────────────────────────────────────────────────┐
+│                        主应用 (main-app)                            │
+│   Vite + React19 + React Router v7 + TanStack Query + Zustand      │
+│   + TS + Less + three.js + marked                                   │
+│                                                                     │
+│   ┌─────────┐  ┌──────────────┐  ┌─────────┐  ┌──────────────┐   │
+│   │ 我的博客 │  │   我的项目     │  │ 我的工具 │  │  我的智能体   │   │
+│   └─────────┘  └──────┬───────┘  └─────────┘  └──────┬───────┘   │
+│                       │ Qiankun (loadMicroApp)          │           │
+│            ┌──────────┼──────────────┬──────────┐  ┌───┴────┐      │
+│            ▼          ▼              ▼          │  ▼        ▼      │
+│      ┌──────────┐ ┌──────────┐ ┌───────────┐   │ ┌──────┐ ┌─────┐ │
+│      │ 摄像头监控 │ │ 管理后端  │ │  角色菜单  │   │ │树屋知识库│ │智慧园区│ │
+│      │ (cameras) │ │ (admin)  │ │  (React)  │◄──┘ │ RAG问答 │ │三维白模│ │
+│      └──────────┘ └──────────┘ └───────────┘     └──────┘ └─────┘ │
+└──────────────────────────────┬──────────────────────────────────────┘
+                               │ HTTP (REST / SSE / WebSocket)
+                        ┌──────▼──────┐
+                        │ 后端 server  │
+                        │ Node + MySQL │
+                        └──────┬──────┘
+                               │ OpenAI 兼容接口
+                        ┌──────▼──────┐
+                        │ 大模型服务   │
+                        │ (DeepSeek)  │
+                        └─────────────┘
 ```
 
 ### 各子项目技术栈
 
 | 项目                | 技术栈                                                                     | 说明                      |
 | ----------------- | ----------------------------------------------------------------------- | ----------------------- |
-| 主应用 main-app      | Vite + React19 + React Router v7 + TanStack Query + Zustand + TS + Less | 三个主菜单 + 角色菜单 + 微应用容器    |
+| 主应用 main-app      | Vite + React19 + React Router v7 + TanStack Query + Zustand + TS + Less + three.js | 四个主菜单 + 角色菜单 + 微应用容器 + 知识库/园区 |
 | 摄像头监控 cameras-app | Vite + Vue3 + VueRouter + Pinia + TS + Less + Element Plus              | 万级摄像头列表 + 高德地图打点 + 视频播放 |
-| 管理后端 admin-app    | webpack + Vue2 + VueRouter + Vuex + JS + Less + Element UI              | 摄像头增删改查、链接视频、上传大视频      |
+| 管理后端 admin-app    | webpack + Vue2 + VueRouter + Vuex + JS + Less + Element UI              | 摄像头增删改查、链接视频、大视频分片上传      |
+| 后端 server          | Node.js + Express + MySQL8 + WebSocket + SSE                             | REST API、分片上传、RAG 检索、LLM 流式问答 |
 
 ## 二、目录结构
 
@@ -45,13 +51,16 @@ wzone/
 │   ├── sql/init.sql          # 建库建表 + 基础数据
 │   └── src/
 │       ├── app.js            # 入口
-│       ├── config/db.js      # MySQL 连接池
+│       ├── config/           # db.js / loadEnv.js / upload.js
 │       ├── utils/response.js # 统一响应
-│       ├── scripts/          # 初始化/种子脚本
-│       └── routes/           # blog/tool/camera/role/application
+│       ├── scripts/          # init-db / seed-kb / sync-blog / 造数据脚本
+│       ├── routes/           # blog/tool/camera/role/application/upload/kb/notification
+│       └── services/         # kbIndex/kbSeed/kbImport/kbSync/llm/uploadSocket/roleSeed
 ├── main-app/                 # React 主应用
+│   └── src/pages/Agent/      # 我的智能体: TreehouseKB(知识库) + Park(智慧园区)
 ├── cameras-app/              # Vue3 摄像头监控
 └── admin-app/                # Vue2 管理后端
+    └── src/utils/            # hashWorker / idb / uploadQueue(分片上传)
 ```
 
 ## 三、数据模型 (Node + MySQL)
@@ -64,6 +73,10 @@ wzone/
 | role_button 角色按钮 | id, app, buttonKey, label, enabled                                                                           |
 | application 申请   | id, app, buttonKey, buttonLabel, requestAction, reason, status, createdAt                                    |
 | sys_user 系统用户  | id, name, pwd(scrypt 加盐哈希), role(0 普通 / 1 管理员), createdAt                                            |
+| upload_session 分片上传 | id, owner, fingerprint, fullHash, fileName, fileSize, chunkSize, totalChunks, uploadedChunks(JSON), status, paused, finalPath, cameraId |
+| kb_document 知识库文档 | id, title, category, source(唯一), content_md, source_path, visible_role, version, createdAt, updatedAt       |
+| kb_chunk 知识库分块 | id, document_id, title, section_path, chunk_index, content, token_count                                     |
+| qa_message 问答记录 | id, user_id, question, answer, citations(JSON), createdAt                                                   |
 
 ## 四、快速开始
 
@@ -76,7 +89,7 @@ wzone/
 mysql -u root -p < server/sql/init.sql
 
 # 方式二: 使用脚本(应用账号需已具备 shuwu 库权限; 全新环境建议先用方式一建库)
-cd server && npm install && npm run init-db
+cd server && pnpm install && npm run init-db
 ```
 
 > 从旧库 `wzone` 迁移时，需要 MySQL 管理员账号先执行：
@@ -88,10 +101,14 @@ cd server && npm install && npm run init-db
 
 ```bash
 cd server
-npm install
+pnpm install
 # 可选: 配置环境变量(默认 127.0.0.1:3306, 库名 shuwu)
 cp .env.example .env
 npm run dev            # 端口 9000
+
+# 知识库: 初始化内置文档并重建索引(幂等, 可重复执行)
+npm run seed-kb        # 导入 DEPLOY.md / README.md / 接口文档, 重建分块
+npm run sync-blog      # 把博客文章同步到知识库(幂等)
 
 # 可选: 造数据
 npm run seed-cameras   # 10000 条北京摄像头
@@ -100,27 +117,31 @@ npm run gen-samples    # 生成模拟视频流样本(H264 / H265)
 npm run seed-h265      # 造名称含 H265 的摄像头 + 补全视频源
 ```
 
+**知识库 LLM 配置**（`server/.env`，真实 Key 只放本地忽略文件）：`LLM_BASE_URL`（默认 `https://api.deepseek.com`）、`LLM_MODEL`（默认 `deepseek-flash`）、`LLM_API_KEY`。问答走 OpenAI 兼容的 SSE 流式接口。
+
 ### 3. 启动主应用
 
 ```bash
 cd main-app
-npm install
-cp .env.example .env   # 配置 VITE_API_BASE / 微应用入口
+pnpm install
+cp .env.example .env   # 配置 VITE_API_BASE / 微应用入口 / VITE_AMAP_KEY
 npm run dev            # 端口 8000
 ```
+
+`VITE_AMAP_KEY` 用于「智慧园区」GIS 底图（高德开放平台申请的 Web 端 JS API Key），不配置时三维园区与室内漫游照常运行，GIS 面板降级为提示。
 
 ### 4. 启动两个子应用
 
 ```bash
 # 摄像头监控(Vue3)
 cd cameras-app
-npm install
+pnpm install
 cp .env.example .env   # 填入高德地图 VITE_AMAP_KEY
 npm run dev            # 端口 8001
 
 # 管理后端(Vue2)
 cd admin-app
-npm install
+pnpm install
 npm run dev            # 端口 8002
 ```
 
@@ -173,8 +194,19 @@ npm run dev            # 端口 8002
 | POST                | /camera/state/flip    | 手动触发随机切换 N 台状态(定时任务同款逻辑)             |
 | GET                 | /camera/sync/status   | 同步中心运行状态(版本号/日志量/定时任务)               |
 | GET/POST/PUT/DELETE | /camera/:id           | 摄像头详情/新增/修改/删除                       |
+| GET                 | /camera/:id/video-url | 获取播放地址(校验 `admin.playVideo` 权限与文件存在性)    |
 | POST                | /camera/link          | 链接摄像头生成视频                            |
 | POST                | /camera/upload        | 上传大视频生成离线摄像头                         |
+| POST                | /upload/check         | 秒传检测(指纹/文件存在性校验)                       |
+| POST                | /upload/chunk         | 上传单个分片                                  |
+| POST                | /upload/merge         | 合并分片                                     |
+| POST                | /upload/finalize      | 完成上传(落库/生成视频)                          |
+| POST                | /upload/batch-create  | 批量创建离线摄像头                              |
+| POST                | /upload/cancel        | 取消上传任务                                  |
+| POST                | /upload/pause         | 暂停/恢复上传                                 |
+| GET                 | /upload/status/:id    | 查询上传任务状态                                |
+| POST                | /upload/hash          | 提交文件哈希                                  |
+| GET                 | /notification/stream  | 实时通知 SSE(申请/审核/权限变更)                    |
 | GET                 | /stream/clock         | 服务端时钟(实时流同步基准)                       |
 | GET                 | /stream/stats         | 流服务状态(时间轴/转码队列/样本数)                  |
 | POST                | /stream/probe         | 批量网络测试(≤64): 可达性/延迟/编码              |
@@ -188,8 +220,17 @@ npm run dev            # 端口 8002
 | GET                 | /application          | 申请列表                                 |
 | POST                | /application          | 提交申请                                 |
 | PUT                 | /application/:id      | 审核申请(通过/拒绝)                          |
+| GET                 | /kb/documents         | 知识库文档列表(按角色可见过滤)                   |
+| GET                 | /kb/documents/:id     | 文档详情                                 |
+| POST/PUT/DELETE     | /kb/documents(/:id)   | 新建/修改/删除文档(需 `kb.kbManage`)         |
+| POST                | /kb/import            | 导入文件(.docx/.xlsx/.xls/.pdf/.md/.txt)  |
+| POST                | /kb/reindex           | 重建分块索引                               |
+| POST                | /kb/sync-blog         | 同步博客文章到知识库                           |
+| POST                | /kb/ask               | RAG 智能问答(SSE 流式答案与引用)                |
+| GET                 | /kb/history           | 问答记录列表                               |
+| GET                 | /kb/history/:id       | 问答记录详情                               |
 
-统一响应格式：`{ code: 0, message, data }`，`code === 0` 表示成功。
+统一响应格式：`{ code: 0, message, data }`，`code === 0` 表示成功。问答 SSE 与通知 SSE 为流式响应（非统一格式）。
 
 ### 摄像头数据的增量同步(30s 轮询 + 跨应用即时推送)
 
@@ -271,7 +312,25 @@ npm run seed-h265                   # 造 40 台名称含 H265 的摄像头 + �
 `npm run seed-h265` 会创建 24 台实时流 H265（`H265-实时-普通/车辆-xxx`）与 16 台人工上传点播 H265
 （`H265-回放-人工上传-xxx`），并给所有 `videoUrl` 为空的摄像头补上 H264 样本（重复执行幂等）。
 
-## 七、开发约定
+## 七、我的智能体
+
+顶部菜单「我的智能体」下有两个项目 tab，均由 URL 参数驱动（`?tab=kb|park`），刷新不丢位置。
+
+### 树屋知识库（RAG 问答）
+
+- 文档来源：新建 / 导入文件（Word `.docx`、Excel `.xlsx/.xls`、PDF、Markdown、文本）/ 内置文档（部署文档、项目说明、由路由源码生成的接口文档）/ 博客文章同步。
+- 入库流程：文档 → 按标题分块（`kb_chunk`）→ 中文二元组 + 英文词检索 → 问答时按角色过滤后召回 → 拼装上下文交大模型。博客改动自动联动 `blog://<id>` 幂等文档。
+- 智能问答：`/kb/ask` 以 SSE 流式返回答案与引用，引用可跳转文档章节；检索阶段即按角色过滤。聊天区保留最近 5 轮对话（切视图不丢、刷新由 localStorage 恢复），并支持问答记录列表与弹窗查看。
+- 大模型走 OpenAI 兼容接口（默认 DeepSeek），失败自动重试 3 次并给出可读错误。管理通过 `kb.kbManage` 按钮权限控制。
+
+### 智慧园区（白模 → 精模 → 数字孪生全链路）
+
+- **白模**：three.js 园区主视图 + 高德 GIS 底图联动面板，共享园区数据模型（`Park/data/parkData.ts`：14 栋建筑 + 路网 + 绿化 + 水系）。支持全景/俯视/街景视角、建筑拾取高亮、图层开关、类型筛选与二维/三维选中联动。
+- **精模**：建筑玻璃幕墙、楼层分隔线、屋顶设备与入口细节；单击建筑详情卡点「进入建筑」或双击建筑，逐层逐间进入室内（`Park/data/interiorData.ts` 按 footprint 生成楼层/房间/家具装饰）。每层房间沿贯通走廊两侧排列，房门朝走廊开、窗户朝外墙开；西侧设**避险楼梯间**（台阶、扶手、安全出口标识、应急照明）。支持整层鸟瞰、楼层平面点选、房间列表切换、轨道看房、WASD 第一人称碰撞漫游——可从房门走入走廊再进入其他房间（A→B→C），沿楼梯走到顶/底自动上下楼；「自动导览」沿真实路径逐间飞行播放（链家 VCR 式看房）。
+- **数字孪生**：`Park/data/twinData.ts` 提供房间级设备遥测（温度/湿度/功率/亮度/PM2.5/门禁等），每 4 秒模拟刷新；室内设备点位按状态着色、告警呼吸闪烁，右侧展示设备详情、全楼统计与实时告警，点击告警可定位到对应房间。真实项目实现 `InteriorTwinDataSource` 契约即可替换为 WebSocket/SSE 数据源。
+- three.js 通过 `React.lazy` 按需加载；GIS 底图需配置 `VITE_AMAP_KEY`，未配置不影响三维视图与室内漫游。
+
+## 八、开发约定
 
 - 代码简洁明了，中文注释明确，逻辑严谨准确。
 - 前端统一 axios 拦截器解包响应；后端统一 `success/fail` 响应。

@@ -1,7 +1,10 @@
+import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import TreehouseKB from './TreehouseKB';
-import Park from './Park';
 import './index.less';
+
+// 智慧园区含 three.js(体积较大), 按需加载: 只有切到该 tab 才下载, 不拖慢知识库首屏。
+const Park = lazy(() => import('./Park'));
 
 // 我的智能体: 两个项目 tab, 完全由 URL 驱动(?tab=kb|park), 刷新不丢位置。
 // 智慧园区仅保留入口, 后续开发。
@@ -39,7 +42,13 @@ export default function Agent() {
         ))}
       </nav>
       <div className="agent-body">
-        {active === 'kb' ? <TreehouseKB /> : <Park />}
+        {active === 'kb' ? (
+          <TreehouseKB />
+        ) : (
+          <Suspense fallback={<div className="agent-loading">智慧园区场景加载中…</div>}>
+            <Park />
+          </Suspense>
+        )}
       </div>
     </div>
   );
