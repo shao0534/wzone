@@ -13,6 +13,7 @@ const LAYERS: Array<{ key: LayerKey; label: string }> = [
   { key: 'green', label: '绿化' },
   { key: 'water', label: '水系' },
   { key: 'labels', label: '名称标签' },
+  { key: 'ambient', label: '背景楼群' },
   { key: 'grid', label: '地面网格' },
 ];
 
@@ -28,7 +29,7 @@ export default function Park() {
   const sceneRef = useRef<ParkScene | null>(null);
   const [selected, setSelected] = useState<Building | null>(null);
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
-    buildings: true, roads: true, green: true, water: true, labels: true, grid: true,
+    buildings: true, roads: true, green: true, water: true, labels: true, grid: true, ambient: true,
   });
   const [activeView, setActiveView] = useState<ViewPreset>('overview');
   const [typeFilter, setTypeFilter] = useState<string>('all');
