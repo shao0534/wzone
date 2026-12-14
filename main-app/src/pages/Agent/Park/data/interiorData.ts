@@ -37,12 +37,17 @@ export interface TwinDevice {
   metrics: Record<string, number>;
 }
 
+/** 室内净高(米), 落地窗高度以此为基准 */
+export const INTERIOR_WALL_H = 3.2;
+
 /** 墙上的洞口(门 / 窗), wall 为房间四边之一, center 为沿该墙的中心坐标 */
 export interface Opening {
   wall: 'north' | 'south' | 'east' | 'west';
   center: number;
   width: number;
   height: number;
+  /** 门/窗类型, 决定墙体是否落地(窗不设窗台)与门扇开启方式 */
+  kind: 'door' | 'window';
 }
 
 export interface Room {
@@ -72,14 +77,16 @@ export interface Corridor {
   width: number;
 }
 
-/** 避险楼梯间: 位于走廊西端, 沿 z 方向上升, 每层的楼梯口朝向走廊 */
+/** 垂直交通井: 位于走廊西端。>5 层的建筑用电梯, ≤5 层用紧凑型避险楼梯 */
 export interface Stairwell {
+  /** 'elevator' 电梯井(按 E/W 上行、S 下行) / 'stair' 紧凑楼梯(沿 z 上行) */
+  kind: 'elevator' | 'stair';
   center: [number, number];
   /** x 宽 x z 深(米) */
   size: [number, number];
-  /** 楼梯口(东门)中心 x */
+  /** 楼梯口/电梯口(东门)中心 x */
   entryX: number;
-  /** 每层踏步数 */
+  /** 每层踏步数(电梯忽略) */
   steps: number;
   floorHeight: number;
 }
@@ -315,17 +322,23 @@ export function createInteriorModel(building: Building): InteriorModel {
   const wall = 0.3;
   const bounds = { minX: -bw / 2 + wall, maxX: bw / 2 - wall, minZ: -bd / 2 + wall, maxZ: bd / 2 - wall };
 
-  // 走廊沿 x 贯穿; 北侧房间门朝南, 南侧房间门朝北
-  const corridorWidth = bw > 45 ? 3 : 2.6;
-  // 楼梯间固定在走廊西端, 尺寸按建筑进深自适应
-  const stairW = R(Math.min(7.2, Math.max(4.4, bw * 0.16)));
-  const stairD = R(Math.min(bd - 1.6, Math.max(8, bd * 0.62)));
+  // 走廊沿 x 贯穿(加宽至 3.6~4.2m); 北侧房间门朝南, 南侧房间门朝北
+  const corridorWidth = bw > 45 ? 4.2 : 3.6;
+  // 垂直交通: >5 层用电梯(紧凑井道), ≤5 层用缩小面积的避险楼梯
+  const useElevator = building.floors > 5;
+  const stairW = useElevator
+    ? R(Math.min(4.4, Math.max(3.8, bw * 0.1)))
+    : R(Math.min(5.2, Math.max(3.6, bw * 0.12)));
+  const stairD = useElevator
+    ? stairW
+    : R(Math.min(bd - 1.6, Math.max(6.4, bd * 0.42)));
   const stairCenter: [number, number] = [R(bounds.minX + stairW / 2), 0];
   const stairwell: Stairwell = {
+    kind: useElevator ? 'elevator' : 'stair',
     center: stairCenter,
     size: [stairW, stairD],
     entryX: R(stairCenter[0] + stairW / 2),
-    steps: 18,
+    steps: useElevator ? 0 : 12,
     floorHeight: R(floorH),
   };
   const corridor: Corridor = { minX: R(stairwell.entryX + 0.2), maxX: R(bounds.maxX - 0.2), width: corridorWidth };
@@ -355,6 +368,15 @@ export function createInteriorModel(building: Building): InteriorModel {
         const number = idx + 1;
         const doorWall: Opening['wall'] = north ? 'south' : 'north';
         const windowWall: Opening['wall'] = north ? 'north' : 'south';
+        // 门窗避让: 去掉门洞正前方与落地窗前的家具, 保证门扇与窗不被遮挡
+        const furniture = makeFurniture(roomType, roomW, roomD, seed).filter((item) => {
+          const localZ = item.position[1];
+          const windowSideZ = north ? -roomD / 2 : roomD / 2;
+          const doorSideZ = north ? roomD / 2 : -roomD / 2;
+          if (Math.abs(localZ - windowSideZ) < 1.1) return false;
+          if (Math.abs(localZ - doorSideZ) < 1.2 && Math.abs(item.position[0]) < 1.3) return false;
+          return true;
+        });
         rooms.push({
           id: `${building.id}-F${f}-R${number}`,
           name: `${meta.label} ${String(number).padStart(2, '0')}`,
@@ -365,9 +387,16 @@ export function createInteriorModel(building: Building): InteriorModel {
           center: [cx, cz],
           area: R(roomW * roomD),
           description: meta.desc,
-          door: { wall: doorWall, center: R(cx), width: 1.4, height: 2.2 },
-          window: { wall: windowWall, center: R(cx), width: R(Math.min(roomW * 0.55, 3.2)), height: 1.4 },
-          furniture: makeFurniture(roomType, roomW, roomD, seed),
+          door: { wall: doorWall, center: R(cx), width: 1.5, height: 2.2, kind: 'door' },
+          // 全屏落地窗: 宽近整面墙, 高近净高, 无窗台
+          window: {
+            wall: windowWall,
+            center: R(cx),
+            width: R(roomW - 0.6),
+            height: R(INTERIOR_WALL_H - 0.24),
+            kind: 'window',
+          },
+          furniture,
           devices: makeDevices(roomType, roomW, roomD, seed),
         });
       }

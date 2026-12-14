@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Building } from '../data/parkData';
 import type { FurnitureItem, InteriorModel, Opening, Room, Stairwell, TwinDevice } from '../data/interiorData';
-import { DEVICE_META, ROOM_META } from '../data/interiorData';
+import { DEVICE_META, INTERIOR_WALL_H, ROOM_META } from '../data/interiorData';
 
 export type PickTarget =
   | { kind: 'furniture'; item: FurnitureItem; room: Room }
@@ -32,7 +32,7 @@ interface Collider {
   minX: number; maxX: number; minZ: number; maxZ: number;
 }
 
-const WALL_H = 3.2;
+const WALL_H = INTERIOR_WALL_H;
 const WALL_T = 0.16;
 const EYE_H = 1.62;
 const PLAYER_R = 0.28;
@@ -83,7 +83,7 @@ export class InteriorScene {
   private baseY = 0;
   private lastTime = 0;
   private lastLocation = '';
-  private floorCooldown = 0;
+  private floorCooldownUntil = 0;
 
   constructor(opts: InteriorSceneOptions) {
     this.container = opts.container;
@@ -166,7 +166,11 @@ export class InteriorScene {
       if (mesh.geometry) mesh.geometry.dispose();
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else if (mat) mat.dispose();
+      else if (mat) {
+        const spriteMat = mat as THREE.SpriteMaterial;
+        if (spriteMat.map) spriteMat.map.dispose();
+        mat.dispose();
+      }
     });
     this.floorGroup.clear();
     this.pickables = [];
@@ -257,8 +261,9 @@ export class InteriorScene {
     wallZ(bounds.minX);
     wallZ(bounds.maxX);
 
-    // 避险楼梯间
-    this.buildStairwell(floor.stairwell);
+    // 垂直交通: >5 层为电梯井, ≤5 层为紧凑型避险楼梯
+    if (floor.stairwell.kind === 'elevator') this.buildElevator(floor.stairwell);
+    else this.buildStairwell(floor.stairwell);
 
     this.onFloorChange?.(this.floorIndex);
     const first = this.currentRoom();
@@ -324,33 +329,51 @@ export class InteriorScene {
     wallZ(cx - w / 2);
     wallZ(cx + w / 2);
 
-    // 门框(彩色) + 半开的门扇
+    // 门框 + 单侧平开门扇: 门扇铰接在门洞左侧, 沿墙贴边敞开, 不占通行宽度
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x8a6b4f, roughness: 0.7 });
     const frameTop = new THREE.Mesh(
       new THREE.BoxGeometry(room.door.width + 0.16, 0.12, WALL_T + 0.06), doorMat,
     );
     frameTop.position.set(room.door.center, room.door.height + 0.06, doorWallZ);
     this.floorGroup.add(frameTop);
+    const hingeX = room.door.center - room.door.width / 2;
     const doorLeaf = new THREE.Mesh(
-      new THREE.BoxGeometry(room.door.width - 0.12, room.door.height - 0.1, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0xb08b63, roughness: 0.75, transparent: true, opacity: 0.92 }),
+      new THREE.BoxGeometry(room.door.width - 0.12, room.door.height - 0.1, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xb08b63, roughness: 0.75 }),
     );
-    // 门扇贴向门框一侧敞开, 不占用门洞通行宽度
-    doorLeaf.position.set(room.door.center - room.door.width / 2 - room.door.width * 0.42, room.door.height / 2, doorWallZ);
+    // 门扇绕左侧门轴贴墙打开 90°: 位于门框外侧的实墙边, 不遮挡门洞
+    doorLeaf.position.set(hingeX - (room.door.width - 0.12) / 2, room.door.height / 2, doorWallZ);
     doorLeaf.rotation.y = Math.PI / 2;
     this.floorGroup.add(doorLeaf);
+    const handle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xd6c08a, metalness: 0.7, roughness: 0.3 }),
+    );
+    handle.position.set(hingeX - room.door.width * 0.8, 1.05, doorWallZ + (isNorth ? -0.06 : 0.06));
+    this.floorGroup.add(handle);
 
-    // 窗框 + 玻璃
+    // 全屏落地窗: 从地面到接近天花, 玻璃通高; 竖梃分格, 无窗台矮墙遮挡
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(room.window.width, room.window.height),
-      new THREE.MeshStandardMaterial({ color: 0xa8d6f0, transparent: true, opacity: 0.38, roughness: 0.1, side: THREE.DoubleSide }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xc7e7f7, transparent: true, opacity: 0.26, roughness: 0.05,
+        metalness: 0, transmission: 0.35, side: THREE.DoubleSide,
+      }),
     );
-    glass.position.set(room.window.center, 1.05 + room.window.height / 2, windowWallZ);
+    const glassY = 0.04 + room.window.height / 2;
+    glass.position.set(room.window.center, glassY, windowWallZ);
     this.floorGroup.add(glass);
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x7d8b99, roughness: 0.6 });
-    for (const sx of [-1, 1]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, room.window.height, 0.06), frameMat);
-      bar.position.set(room.window.center + sx * room.window.width / 2, glass.position.y, windowWallZ);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x6d7f90, roughness: 0.45, metalness: 0.5 });
+    // 两侧竖框 + 中间两道竖梃 + 上下横框
+    const mullions = [-0.5, -1 / 6, 1 / 6, 0.5];
+    for (const t of mullions) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.055, room.window.height, 0.07), frameMat);
+      bar.position.set(room.window.center + t * room.window.width, glassY, windowWallZ);
+      this.floorGroup.add(bar);
+    }
+    for (const y of [0.05, 0.04 + room.window.height]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(room.window.width + 0.06, 0.06, 0.08), frameMat);
+      bar.position.set(room.window.center, y, windowWallZ);
       this.floorGroup.add(bar);
     }
 
@@ -410,9 +433,9 @@ export class InteriorScene {
       const b = Math.min(to, op.center + op.width / 2);
       if (b <= a) continue;
       if (a > cursor) segs.push([cursor, a, 0, WALL_H]);
-      // 门(height>=2)直接落地全通; 窗才有窗台矮墙
-      const isDoor = op.height >= 2;
-      const sill = isDoor ? 0 : Math.min(0.9, op.height * 0.6);
+      // 门与全屏落地窗都落地全通(kind 明确标注); 仅普通窗保留窗台矮墙
+      const floorToCeiling = op.kind === 'door' || op.height >= WALL_H - 0.4;
+      const sill = floorToCeiling ? 0 : Math.min(0.9, op.height * 0.6);
       if (sill > 0) segs.push([a, b, 0, sill]);
       if (sill + op.height < WALL_H) segs.push([a, b, sill + op.height, WALL_H]);
       cursor = Math.max(cursor, b);
@@ -421,7 +444,108 @@ export class InteriorScene {
     return segs;
   }
 
-  /** 避险楼梯间: 围护墙 + 东门 + 阶梯 + 安全出口标识 + 应急灯 */
+  /** 电梯井(>5 层): 围护墙 + 双扇轿门 + 金属轿厢 + 楼层操作提示 */
+  private buildElevator(stair: Stairwell) {
+    const [sw, sd] = stair.size;
+    const [scx, scz] = stair.center;
+    const minX = scx - sw / 2, maxX = scx + sw / 2;
+    const minZ = scz - sd / 2, maxZ = scz + sd / 2;
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xd7e3ec, roughness: 0.9 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x9aa5b1, roughness: 0.35, metalness: 0.65 });
+    const addWall = (w: number, d: number, x: number, z: number, h = WALL_H, base = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      m.position.set(x, base + h / 2, z);
+      m.receiveShadow = true;
+      this.floorGroup.add(m);
+      if (base < 1) this.addCollider(x, z, w, d);
+    };
+
+    // 围护墙: 三面实体, 东面留 1.5m 门洞通向走廊
+    addWall(WALL_T, sd, minX, scz);
+    addWall(sw, WALL_T, scx, minZ);
+    addWall(sw, WALL_T, scx, maxZ);
+    const doorW = 1.5, doorH = 2.3;
+    addWall(WALL_T, (sd - doorW) / 2, maxX, (minZ - doorW / 2) / 2);
+    addWall(WALL_T, (sd - doorW) / 2, maxX, (doorW / 2 + maxZ) / 2);
+    addWall(WALL_T, doorW, maxX, scz, WALL_H - doorH, doorH);
+
+    // 轿厢: 金属轿壁 + 地板 + 顶灯, 位于井道中央
+    const carW = sw - 0.5, carD = sd - 0.5;
+    const carFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(carW, 0.04, carD),
+      new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.5, metalness: 0.3 }),
+    );
+    carFloor.position.set(scx, 0.04, scz);
+    this.floorGroup.add(carFloor);
+    for (const x of [scx - carW / 2, scx + carW / 2]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.7, carD), metal);
+      panel.position.set(x, 1.37, scz);
+      panel.rotation.y = Math.PI / 2;
+      this.floorGroup.add(panel);
+    }
+    const back = new THREE.Mesh(new THREE.BoxGeometry(carW, 2.7, 0.05), metal);
+    back.position.set(scx - carW / 2, 1.37, scz);
+    this.floorGroup.add(back);
+    const carLight = new THREE.PointLight(0xffffff, 1.1, 8, 1.6);
+    carLight.position.set(scx, 2.75, scz);
+    this.floorGroup.add(carLight);
+    const carLamp = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.05, 0.4),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    carLamp.position.copy(carLight.position);
+    this.floorGroup.add(carLamp);
+
+    // 双扇轿门: 向两侧滑开贴墙, 门洞全程畅通
+    for (const s of [-1, 1]) {
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.06, doorH - 0.1, doorW / 2 - 0.04), metal);
+      leaf.position.set(maxX - 0.1, doorH / 2, scz + s * (doorW / 2 + doorW / 4 - 0.04));
+      this.floorGroup.add(leaf);
+    }
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.14, doorW + 0.2), metal,
+    );
+    frame.position.set(maxX - 0.1, doorH + 0.07, scz);
+    this.floorGroup.add(frame);
+
+    // 楼层指示牌: 轿门上方绿底白字
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#1668dc';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`电梯 ${this.floorIndex}F`, 128, 34);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sign.position.set(maxX - 0.2, doorH + 0.55, scz);
+    sign.scale.set(2.2, 0.55, 1);
+    this.floorGroup.add(sign);
+
+    // 操作提示: 轿厢内西壁
+    const hint = document.createElement('canvas');
+    hint.width = 320; hint.height = 96;
+    const hctx = hint.getContext('2d')!;
+    hctx.fillStyle = 'rgba(18, 32, 48, 0.88)';
+    hctx.fillRect(0, 0, 320, 96);
+    hctx.fillStyle = '#ffffff';
+    hctx.font = '600 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+    hctx.textAlign = 'center';
+    hctx.textBaseline = 'middle';
+    hctx.fillText('E / W 上行 · S 下行', 160, 48);
+    const htex = new THREE.CanvasTexture(hint);
+    htex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Sprite(new THREE.SpriteMaterial({ map: htex, transparent: true, depthTest: false }));
+    board.position.set(scx - carW / 2 + 0.25, 1.7, scz);
+    board.scale.set(2.6, 0.78, 1);
+    this.floorGroup.add(board);
+  }
+
+  /** 紧凑避险楼梯间(≤5 层): 围护墙 + 东门 + 阶梯 + 安全出口标识 + 应急灯 */
   private buildStairwell(stair: Stairwell) {
     const [sw, sd] = stair.size;
     const [scx, scz] = stair.center;
@@ -775,14 +899,28 @@ export class InteriorScene {
       this.keys.add(k);
       this.stopTour();
     }
+    // 电梯内: E 或 W 上行一层, S 下行一层(与走廊行走的 W/S 不冲突, 仅在电梯井内生效)
+    if (this.inVerticalShaft() && performance.now() >= this.floorCooldownUntil) {
+      if (k === 'e' || (k === 'w' && !e.repeat)) this.changeFloor(1);
+      else if (k === 's' && !e.repeat) this.changeFloor(-1);
+    }
   };
 
   private handleKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); };
 
-  /** 当前点相对楼梯的高度(0..floorH), 不在楼梯区域返回 0 */
+  /** 玩家是否位于电梯井/楼梯间范围内 */
+  private inVerticalShaft(): boolean {
+    const p = this.camera.position;
+    const stair = this.currentFloor().stairwell;
+    return Math.abs(p.x - stair.center[0]) < stair.size[0] / 2
+      && Math.abs(p.z - stair.center[1]) < stair.size[1] / 2;
+  }
+
+  /** 当前点相对楼梯的高度(0..floorH), 电梯井或楼梯外返回 0 */
   private stairHeightAt(x: number, z: number): number {
     const floor = this.currentFloor();
     const stair = floor.stairwell;
+    if (stair.kind !== 'stair') return 0;
     const run = stair.size[1] - 2.4;
     const runStart = stair.center[1] - run / 2;
     if (x < stair.center[0] - stair.size[0] / 2 + 0.4 || x > stair.center[0] + stair.size[0] / 2 - 0.4) return 0;
@@ -795,7 +933,7 @@ export class InteriorScene {
     const floor = this.currentFloor();
     if (x < floor.bounds.minX + PLAYER_R || x > floor.bounds.maxX - PLAYER_R) return true;
     if (z < floor.bounds.minZ + PLAYER_R || z > floor.bounds.maxZ - PLAYER_R) return true;
-    // 楼梯井内不检测台阶碰撞
+    // 电梯井/楼梯井内不检测台阶碰撞
     const stair = floor.stairwell;
     if (x > stair.center[0] - stair.size[0] / 2 && x < stair.center[0] + stair.size[0] / 2
       && z > stair.center[1] - stair.size[1] / 2 && z < stair.center[1] + stair.size[1] / 2) return false;
@@ -808,28 +946,33 @@ export class InteriorScene {
   private changeFloor(delta: 1 | -1) {
     const next = this.floorIndex + delta;
     const target = this.model.floors.find((f) => f.index === next);
-    if (!target || this.floorCooldown > 0) return;
+    if (!target || performance.now() < this.floorCooldownUntil) return;
     this.floorIndex = next;
     this.baseY = 0;
     this.buildFloor();
     const stair = target.stairwell;
-    const run = stair.size[1] - 2.4;
-    this.camera.position.set(
-      stair.center[0],
-      this.baseY + EYE_H,
-      delta > 0 ? stair.center[1] - run / 2 + 0.6 : stair.center[1] + run / 2 - 0.6,
-    );
-    // 上楼后位于楼梯南端, 面向 +z 继续上行; 下楼后位于北端, 面向 -z
-    this.yaw = delta > 0 ? Math.PI : 0;
+    if (stair.kind === 'elevator') {
+      // 电梯换层后位于轿厢中央, 面向东门(走廊方向)
+      this.camera.position.set(stair.center[0], this.baseY + EYE_H, stair.center[1]);
+      this.yaw = -Math.PI / 2;
+    } else {
+      const run = stair.size[1] - 2.4;
+      this.camera.position.set(
+        stair.center[0],
+        this.baseY + EYE_H,
+        delta > 0 ? stair.center[1] - run / 2 + 0.6 : stair.center[1] + run / 2 - 0.6,
+      );
+      // 上楼后位于楼梯南端, 面向 +z 继续上行; 下楼后位于北端, 面向 -z
+      this.yaw = delta > 0 ? Math.PI : 0;
+    }
     this.pitch = 0;
     this.applyLook();
-    this.floorCooldown = 900;
+    this.floorCooldownUntil = performance.now() + 900;
     this.onFloorChange?.(this.floorIndex);
     this.reportLocation(true);
   }
 
   private updateWalk(dt: number) {
-    this.floorCooldown = Math.max(0, this.floorCooldown - dt * 1000);
     if (!this.walking) return;
 
     let forward = 0, strafe = 0;
@@ -851,19 +994,22 @@ export class InteriorScene {
     if (!this.blocked(nextX, p.z)) p.x = nextX;
     if (!this.blocked(p.x, nextZ)) p.z = nextZ;
 
-    const floor = this.currentFloor();
-    const stair = floor.stairwell;
-    const run = stair.size[1] - 2.4;
-    const runStart = stair.center[1] - run / 2;
-    const inStair = p.x > stair.center[0] - stair.size[0] / 2 + 0.4
-      && p.x < stair.center[0] + stair.size[0] / 2 - 0.4
-      && p.z > runStart - 0.3 && p.z < runStart + run + 0.3;
-    const rise = inStair ? THREE.MathUtils.clamp((p.z - runStart) / run, 0, 1) : 0;
-    p.y = this.baseY + EYE_H + rise * (stair.floorHeight || 3.2);
-
-    // 楼梯沿 +z 上升: 到北端顶部继续前行上楼, 到南端底部继续后退下楼
-    if (inStair && rise > 0.97 && dz > 0) this.changeFloor(1);
-    else if (inStair && rise < 0.03 && dz < 0) this.changeFloor(-1);
+    const stair = this.currentFloor().stairwell;
+    if (stair.kind === 'stair') {
+      const run = stair.size[1] - 2.4;
+      const runStart = stair.center[1] - run / 2;
+      const inStair = p.x > stair.center[0] - stair.size[0] / 2 + 0.4
+        && p.x < stair.center[0] + stair.size[0] / 2 - 0.4
+        && p.z > runStart - 0.3 && p.z < runStart + run + 0.3;
+      const rise = inStair ? THREE.MathUtils.clamp((p.z - runStart) / run, 0, 1) : 0;
+      p.y = this.baseY + EYE_H + rise * (stair.floorHeight || 3.2);
+      // 楼梯沿 +z 上升: 到北端顶部继续前行上楼, 到南端底部继续后退下楼
+      if (inStair && rise > 0.97 && dz > 0) this.changeFloor(1);
+      else if (inStair && rise < 0.03 && dz < 0) this.changeFloor(-1);
+    } else {
+      // 电梯内保持水平, 换层由 E/W/S 按键触发
+      p.y = this.baseY + EYE_H;
+    }
 
     this.reportLocation();
   }
@@ -878,7 +1024,9 @@ export class InteriorScene {
       && Math.abs(p.z - stair.center[1]) < stair.size[1] / 2;
     let text = '';
     if (inStair) {
-      text = `避险楼梯间 · ${this.floorIndex}F`;
+      text = stair.kind === 'elevator'
+        ? `电梯间 · ${this.floorIndex}F（E/W 上行 · S 下行）`
+        : `避险楼梯间 · ${this.floorIndex}F`;
     } else if (Math.abs(p.z) <= floor.corridor.width / 2 + 0.3) {
       text = `走廊 · ${this.floorIndex}F`;
     } else {
@@ -904,17 +1052,21 @@ export class InteriorScene {
     this.baseY = 0;
     this.buildFloor();
     const stair = target.stairwell;
-    const run = stair.size[1] - 2.4;
-    this.camera.position.set(
-      stair.center[0],
-      this.baseY + EYE_H + progress * (stair.floorHeight || 3.2),
-      stair.center[1] - run / 2 + progress * run,
-    );
-    this.yaw = Math.PI; // 面向 +z(上行方向)
+    if (stair.kind === 'elevator') {
+      this.camera.position.set(stair.center[0], this.baseY + EYE_H, stair.center[1]);
+    } else {
+      const run = stair.size[1] - 2.4;
+      this.camera.position.set(
+        stair.center[0],
+        this.baseY + EYE_H + progress * (stair.floorHeight || 3.2),
+        stair.center[1] - run / 2 + progress * run,
+      );
+    }
+    this.yaw = stair.kind === 'elevator' ? -Math.PI / 2 : Math.PI; // 电梯朝东门, 楼梯朝 +z 上行
     this.pitch = 0;
     this.applyLook();
     this.setWalkMode(true);
-    this.floorCooldown = 0;
+    this.floorCooldownUntil = 0;
     this.reportLocation(true);
   }
 

@@ -175,12 +175,15 @@ export default function InteriorView({ building, onBack }: Props) {
                 x={floor.stairwell.center[0] - floor.stairwell.size[0] / 2}
                 y={floor.stairwell.center[1] - floor.stairwell.size[1] / 2}
                 width={floor.stairwell.size[0]} height={floor.stairwell.size[1]}
-                fill="#bfe6cd" stroke="#39a866" strokeWidth={0.35}
+                fill={floor.stairwell.kind === 'elevator' ? '#cfe0ff' : '#bfe6cd'}
+                stroke={floor.stairwell.kind === 'elevator' ? '#4c8dff' : '#39a866'}
+                strokeWidth={0.35}
               />
               <text
                 x={floor.stairwell.center[0]} y={floor.stairwell.center[1] + 0.9}
-                textAnchor="middle" fontSize={2.1} fill="#1d7a45"
-              >楼梯</text>
+                textAnchor="middle" fontSize={2.1}
+                fill={floor.stairwell.kind === 'elevator' ? '#2159b8' : '#1d7a45'}
+              >{floor.stairwell.kind === 'elevator' ? '电梯' : '楼梯'}</text>
               {floor.rooms.map((r, idx) => (
                 <g key={r.id} onClick={() => chooseRoom(floor.index, idx)} className="interior-plan-room">
                   <rect
@@ -231,8 +234,10 @@ export default function InteriorView({ building, onBack }: Props) {
           </div>
           <div className="interior-hint">
             {walkMode
-              ? 'W/A/S/D 走动 · 拖拽转向 · 沿楼梯向北上楼/向南下楼 · 再次点击「漫游中」退出'
-              : '可从房门走进走廊前往其他房间 · 拖拽旋转 · 滚轮缩放 · 点击家具或设备查看详情'}
+              ? floor.stairwell.kind === 'elevator'
+                ? 'W/A/S/D 走动 · 拖拽转向 · 进入电梯后按 E/W 上行、S 下行 · 再次点击「漫游中」退出'
+                : 'W/A/S/D 走动 · 拖拽转向 · 沿楼梯向北上楼/向南下楼 · 再次点击「漫游中」退出'
+              : '可从房门走进走廊前往其他房间 · 落地窗通高采光 · 拖拽旋转 · 滚轮缩放 · 点击家具或设备查看详情'}
           </div>
           <div className="interior-progress">
             {location} · {floor.rooms.length} 间房

@@ -89,6 +89,11 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
+
+      <footer className="app-footer">
+        服务名称：个人杂货铺 ·{' '}
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">京ICP备2025115227号</a>
+      </footer>
     </div>
   );
 }

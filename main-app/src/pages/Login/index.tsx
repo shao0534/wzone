@@ -6,8 +6,9 @@ import { useAuthStore } from '../../store/authStore';
 import './index.less';
 
 export default function Login() {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  // 默认预填普通用户凭据, 便于演示/体验; 管理员账号需手动输入
+  const [username, setUsername] = useState('test01');
+  const [password, setPassword] = useState('shuwu');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -88,6 +89,11 @@ export default function Login() {
 
         <div className="login-foot">凭据经 RSA 加密后传输</div>
       </form>
+
+      <div className="login-beian">
+        服务名称：个人杂货铺 ·{' '}
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">京ICP备2025115227号</a>
+      </div>
     </div>
   );
 }
