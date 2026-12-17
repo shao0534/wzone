@@ -7,6 +7,9 @@
     "dev:server": "npm --prefix server run dev",
     "dev:main": "npm --prefix main-app run dev",
     "dev:cameras": "npm --prefix cameras-app run dev",
-    "dev:admin": "npm --prefix admin-app run dev"
+    "dev:admin": "npm --prefix admin-app run dev",
+    "build:all": "pnpm --dir main-app run build && pnpm --dir cameras-app run build && pnpm --dir admin-app run build",
+    "package": "bash deploy/package.sh",
+    "release": "pnpm run build:all && pnpm run package"
   }
 }

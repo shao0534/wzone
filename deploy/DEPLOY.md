@@ -115,8 +115,12 @@ rsync -av --exclude node_modules --exclude dist --exclude .keys --exclude upload
 
 ```bash
 cd /home/lighthouse/web/shuwu/server
-pnpm install --prod --frozen-lockfile   # pnpm 锁文件; 若无 pnpm 可用 npm install --omit=dev
+pnpm install --prod --frozen-lockfile   # pnpm 场景(仓库锁文件为 pnpm-lock.yaml)
+# 若线上 node_modules 是 npm 安装的, 必须用 npm 补依赖, 不要混用 pnpm:
+npm install --omit=dev                  # npm 场景; 按 package.json 版本范围解析
 ```
+
+**包管理器不要混用**：仓库只提供 `pnpm-lock.yaml`，没有 `package-lock.json`。若线上是 npm 装的依赖，执行 `pnpm install` 会按 pnpm 的符号链接结构**重建整个 node_modules**，可能破坏现有运行环境；反之 npm 装过的目录也别突然切 pnpm。判断方法：`ls node_modules/.pnpm`（存在=pnpm）或 `ls node_modules/.package-lock.json`（存在=npm）。升级依赖时始终沿用该环境原先的包管理器。
 
 ### 3. 初始化数据库（仅首次）
 
@@ -310,6 +314,8 @@ sudo systemctl reload caddy
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
+| 登录报 502 / `/api/*` 与 `/uploads/*` 全部 502，但静态页正常 | 后端进程未运行或启动即崩溃（上游 `127.0.0.1:9000` 无响应）。**新增智能体模块后最常见**：发布包不含 `node_modules`，若漏执行依赖安装，后端 require 新依赖（`mammoth`/`xlsx`/`pdf-parse`）直接崩溃 | 服务器执行 `bash /home/lighthouse/web/shuwu/deploy/diagnose.sh` 一键定位（自动识别 npm/pnpm）。**若线上 `node_modules` 是 npm 装的**，修复用 `cd /home/lighthouse/web/shuwu/server && npm install --omit=dev && pm2 restart shuwu-server --update-env`（不要用 `pnpm install`，仓库只有 `pnpm-lock.yaml`，混用会重建依赖树）；pnpm 装的才用 `pnpm install --prod --frozen-lockfile`。最后 `curl http://127.0.0.1:9000/api/auth/public-key` 确认 200 |
+| `pnpm install` 报 `ERR_PNPM_IGNORED_BUILDS` | pnpm 12 起构建脚本默认被拦截为硬错误（本例会跳过 `@ffmpeg-installer/linux-x64` 的脚本）；在 npm 环境跑 pnpm 更会破坏已有依赖树。**该报错会让 install 失败退出，依赖停在不完整状态，后端随即起不来导致 502** | 线上是 npm 装的就**别用 pnpm**：`cd server && rm -rf node_modules && npm install --omit=dev && pm2 restart shuwu-server --update-env`。若确需在 pnpm 环境安装并保留 ffmpeg：执行 `pnpm approve-builds --all` 批准后重装，或 `pnpm install --prod --frozen-lockfile --config.strict-dep-builds=false`；但本项目 ffmpeg 缺失仅影响 H265 转码，不影响后端启动，关键是别让 install 半途失败 |
 | 登录 401 / 公钥获取失败 | 反代的 `/api/` 未生效 | `curl` 服务器本机 9000 排查后端，再看 Nginx/Caddy 日志 |
 | 子应用白屏 / F12 一堆 404 | 静态资源前缀与部署路径不一致 | 确认构建用 `npm run build`（而非 dev），Nginx alias 路径与 `/apps/*` 完全对应 |
 | 铃铛不实时 | 反代缺 `proxy_buffering off`（Nginx）/ `flush_interval -1`（Caddy），SSE 被缓冲 | 补配置后 reload；症状是请求 pending 很久才一起返回 |
@@ -377,3 +383,159 @@ curl -s http://127.0.0.1:9000/api/auth/public-key
 - 后端上传时排除 `node_modules`、`dist`、`.keys`、`uploads`，密钥在服务器本地生成。
 - SSE 相关的反代缓冲配置（Nginx `proxy_buffering off` / Caddy `flush_interval -1`）不可省略，否则实时通知与问答流式输出失效。
 - 修改路由接口后执行 `node src/scripts/seed-kb.js` 刷新知识库接口文档。
+
+## 十三、生产发布 SOP（一条命令打包 → 上传 → 验证 → 回滚）
+
+本章是把上面分散步骤串起来的**标准发布流程**。日常发版按此执行即可，不必逐章翻阅。
+
+### 1. 发布前检查（开发机）
+
+| 检查项 | 命令 / 动作 |
+| --- | --- |
+| 工作区干净 | `git status --short`（应为空；有未提交改动先提交） |
+| 代码已拉取 | `git pull --ff-only`，确认与远端一致 |
+| 敏感扫描 | `node .workbuddy/tmp/secret-scan.js`，确认 `leaks: []` |
+| 配置就绪 | `main-app/.env`、`cameras-app/.env`、`server/.env` 均已填真实值（这些文件 git 忽略，不随包走） |
+| 依赖已装 | 三个前端与 server 的 `node_modules` 均已安装 |
+
+>  configs 不进包：发布包内只有 `.env.example` 模板；服务器上的 `.env`、`.keys` 保持原样，不会被覆盖。
+
+### 2. 一键打包（开发机）
+
+```bash
+# 根目录执行: 自动构建三个前端 + 组装目录 + 打包 + 校验
+pnpm run release
+# 若三个 dist 已是最新, 可跳过构建只打包:
+pnpm run package      # 等价于 bash deploy/package.sh
+```
+
+产物：`release/wzone-<时间戳>.tar.gz`（约 2MB）。脚本自动完成：
+
+- 构建 `main-app` / `cameras-app` / `admin-app` 的生产包；
+- 按服务器结构组装 `shuwu/web/{main,cameras,admin}`、`shuwu/server`、`shuwu/deploy`，并在根目录附 `README.md`；
+- **自动排除** `node_modules`、`.env` 系列、`.keys`、`uploads`、`logs`、`dist`、`DEPLOY.local.md`；
+- 校验归档：敏感文件零包含 + 9 个入口文件齐全，任一不满足即报错退出；
+- 输出文件大小、文件数与 SHA256，便于核对传输完整性。
+
+### 3. 上传归档到服务器
+
+```bash
+PKG=wzone-20261214-215008.tar.gz   # 换成实际文件名
+scp release/$PKG root@largetree.online:/tmp/
+
+# 上传后核对哈希(开发机与服务器输出应一致)
+sha256sum release/$PKG
+ssh root@largetree.online "sha256sum /tmp/$PKG"
+```
+
+### 4. 服务器部署
+
+```bash
+# 4.1 备份当前版本(回滚用, 保留最近 3 份)
+cd /home/lighthouse/web
+STAMP=$(date +%Y%m%d-%H%M%S)
+tar -czf /tmp/shuwu-backup-$STAMP.tar.gz shuwu/web shuwu/server
+
+# 4.2 解压新版本(归档根为 shuwu/, 直接覆盖静态与后端代码)
+tar -xzf /tmp/$PKG -C /home/lighthouse/web/
+
+# 4.3 后端依赖(仅首次或 package.json 变更时) —— 沿用该环境原先的包管理器
+cd /home/lighthouse/web/shuwu/server
+# pnpm 环境: pnpm install --prod --frozen-lockfile
+# npm  环境: npm install --omit=dev   (线上 node_modules 若是 npm 装的, 用这条, 别混用 pnpm)
+
+# 4.4 数据库变更(仅首次或新增表/字段时; 日常发版跳过)
+mysql -u root -p < sql/init.sql          # 首次全量初始化
+# 或单独补表, 见第六章第 3 节
+
+# 4.5 重启后端(让新代码生效; 前端静态文件解压即生效, 无需重启代理)
+pm2 restart shuwu-server --update-env
+
+# 4.6 清理临时归档
+rm -f /tmp/$PKG
+```
+
+> 注意：`.env` 与 `.keys` 在服务器本地，压缩包不会覆盖它们。若本次新增了配置项，需手动在服务器 `.env` 补上（参照 `server/.env.example`），再执行 `pm2 restart shuwu-server --update-env`。
+
+### 4.7 「我的智能体」模块首次启用的额外步骤
+
+「我的智能体」含**树屋知识库**（RAG 问答）与**智慧园区**（three.js 三维 + 高德 GIS）两个 tab。前端代码随主应用 dist 一起发布、**无需单独部署**；但首次启用需完成以下四项服务端准备，缺一项对应功能即不可用：
+
+**① 数据库三张表 + 权限种子**（仅首次；非首次发版跳过）
+
+`sql/init.sql` 已包含 `kb_document`、`kb_chunk`、`qa_message` 三表和 `kb / kbManage` 按钮权限（管理员 enabled=1、普通用户=0）。首次全量执行第 4.4 步 `mysql -u root -p < sql/init.sql` 即建好。已有库不想重置数据的，单独补表：
+
+```bash
+cd /home/lighthouse/web/shuwu/server
+node src/scripts/init-db.js       # 幂等: 只补缺失表/权限种子, 不覆盖已有数据
+```
+
+**② LLM 配置（知识库问答必需）**
+
+问答走 OpenAI 兼容接口，必须在服务器 `server/.env` 配 `LLM_API_KEY`（真实 Key 只放此处，不进包）：
+
+```bash
+cd /home/lighthouse/web/shuwu/server
+vim .env
+#   LLM_BASE_URL=https://api.deepseek.com   # 默认, 可改其他兼容端点
+#   LLM_MODEL=deepseek-flash                # 默认模型
+#   LLM_API_KEY=<真实Key>
+chmod 600 .env
+pm2 restart shuwu-server --update-env
+```
+
+未配置时问答接口返回「大模型未配置」，但知识库文档 CRUD、智慧园区均不受影响。
+
+**③ 初始化知识库文档与索引（首次 + 每次修改路由后）**
+
+```bash
+cd /home/lighthouse/web/shuwu/server
+node src/scripts/seed-kb.js
+# 预期输出: [seed-kb] 文档 3 篇, 分块 371 个, 索引已重建
+```
+
+脚本按 `source` 唯一键幂等更新，生成三篇文档：`deploy/DEPLOY.md`（部署文档）、`README.md`（项目说明，随发布包放在 `/home/lighthouse/web/shuwu/README.md`）、以及由路由源码动态生成的接口文档（62 个接口含出入参示例）。**注意**：`seed-kb` 从项目根（即 `/home/lighthouse/web/shuwu`）读取前两个文件，发布包已包含；若手动部署漏传 `README.md`，该项目内容会为空。博客文章通过「同步博客」按钮或 `npm run sync-blog --prefix server` 另行导入。
+
+**④ 高德 GIS Key（智慧园区底图，可选）**
+
+三维园区不依赖网络和 Key，开箱即用；仅 GIS 底图面板需要高德 Web 端 JS API Key，且必须在**构建主应用时**注入 `VITE_AMAP_KEY`（运行期改 `.env` 无效，需重新构建）。未配置时面板降级为提示，不影响三维与室内漫游。生产环境在高德控制台配置 Referer 白名单 `largetree.online`。真 Key 不进包、不入库。
+
+**⑤ SSE 反代缓冲配置（问答流式输出 + 通知必需）**
+
+确认 `deploy/nginx.conf` 含 `proxy_buffering off; proxy_read_timeout 3600s;`，或 `deploy/Caddyfile` 含 `flush_interval -1`。缺失时问答答案会"攒着一次性返回"，实时通知角标延迟。配置变更后 reload 代理即可，无需重启后端。
+
+### 5. 发布后验证
+
+按顺序执行第九章验证清单，至少覆盖：
+
+```bash
+curl -s http://127.0.0.1:9000/api/auth/public-key | head -c 120   # 后端存活
+pm2 list                                                         # shuwu-server online
+pm2 logs shuwu-server --lines 30                                 # 无报错
+```
+
+浏览器侧（用无痕窗口排除缓存干扰）：
+
+1. 打开 `https://largetree.online` 出现登录页，登录 `test01 / shuwu`（或 `root01`）；
+2. 「我的项目」两个子应用正常渲染，F12 无 404；
+3. 「我的智能体 → 树屋知识库」提问有流式答案，「智慧园区」三维场景正常；
+4. 铃铛实时通知：A 提交申请，B 1 秒内出现角标（验证 SSE 未被缓冲）。
+
+任一项失败 → 按第 6 节回滚。
+
+### 6. 回滚
+
+```bash
+cd /home/lighthouse/web
+# 用第 4.1 步的备份覆盖回来
+tar -xzf /tmp/shuwu-backup-<时间戳>.tar.gz -C /home/lighthouse/web/
+cd shuwu/server && pm2 restart shuwu-server --update-env
+```
+
+回滚后重复第 5 节验证。若数据库结构已变更，需同时执行对应的逆向 SQL（日常发版不涉及结构变更，通常只需回滚代码）。
+
+### 7. 发布节奏建议
+
+- **日常发版**：走第 2~5 步，全程约 5 分钟；避开访问高峰。
+- **含数据库结构变更**：先在测试库验证 init.sql，发布窗口内执行第 4.4 步，并提前备份数据库（`mysqldump -u root -p shuwu > /tmp/shuwu-db-$STAMP.sql`）。
+- **密钥轮换**：RSA 密钥与 token 密钥服务器本地生成，删除 `server/.keys/` 后重启即自动重建，但会使所有旧 token 失效，需通知用户重新登录。

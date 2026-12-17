@@ -11,6 +11,18 @@ const DANGEROUS_TAGS = [
   'svg', 'math', 'template',
 ];
 
+/**
+ * GFM 风格的标题 slug: 转小写、空白转连字符、仅保留 Unicode 字母/数字/连字符/下划线。
+ * 文章目录里的锚点(如 `#一sql-通用基础`)即按此规则生成, 用于给标题补 id 使跳转命中。
+ */
+function headingSlug(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^\p{L}\p{N}_-]/gu, '')
+    .replace(/^-+|-+$/g, '');
+}
+
 function sanitize(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
@@ -35,10 +47,29 @@ function sanitize(html: string): string {
     });
   });
 
-  // 外链统一在新标签打开且隔离 opener
+  // 为标题补 id: marked 默认不生成 id, 而文章目录使用 `#slug` 锚点, 缺 id 则无法跳转。
+  // 用 textContent 计算 slug, 与目录锚点保持同一规则; 重复标题追加 -2/-3 保证唯一。
+  const usedIds = new Set<string>();
+  doc.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((el) => {
+    const base = headingSlug(el.textContent || '');
+    if (!base) return;
+    let id = base;
+    let n = 2;
+    while (usedIds.has(id)) id = `${base}-${n++}`;
+    usedIds.add(id);
+    el.setAttribute('id', id);
+  });
+
+  // 页内锚点(# 开头)在当前页面滚动跳转; 外链才在新标签打开并隔离 opener。
   doc.querySelectorAll('a[href]').forEach((a) => {
-    a.setAttribute('target', '_blank');
-    a.setAttribute('rel', 'noopener noreferrer');
+    const href = (a.getAttribute('href') || '').trim();
+    if (href.startsWith('#')) {
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+    } else {
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    }
   });
 
   // 3) 去掉明显无效的图片地址(如 src="x"), 避免渲染出破图占位
